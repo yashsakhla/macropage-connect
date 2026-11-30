@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { CheckCircle, AlertTriangle, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { setHeaderField } from '@/lib/csvMapping'
+import { COUNTRY_CODES, PHONE_FORMAT, normalizePhone } from '@/lib/phone'
 
 interface ParsedFile {
   name: string; size: number
@@ -9,11 +10,6 @@ interface ParsedFile {
   totalRows: number; rawText: string
 }
 
-const PHONE_FORMAT = /^\+?\d{8,15}$/
-
-function normalizePhone(raw: string): string {
-  return raw.trim().replace(/[^\d+]/g, '').replace(/^\+/, '')
-}
 
 const FIELD_OPTIONS = [
   { value: 'phone',   label: '📱 Phone number',       required: true  },
@@ -38,9 +34,12 @@ interface Props {
   onDupHandlingChange: (v: 'skip' | 'update') => void
   /** Normalized (digits only, no leading +) phone numbers already in the account, for real duplicate detection. */
   existingPhones: Set<string>
+  /** Prepended to local numbers that have no country code ('' = leave as-is). */
+  countryCode: string
+  onCountryCodeChange: (code: string) => void
 }
 
-export default function ContactImportMapper({ parsed, mapping, onMappingChange, dupHandling, onDupHandlingChange, existingPhones }: Props) {
+export default function ContactImportMapper({ parsed, mapping, onMappingChange, dupHandling, onDupHandlingChange, existingPhones, countryCode, onCountryCodeChange }: Props) {
   const hasPhone = Object.values(mapping).includes('phone')
   const phoneHeader = Object.keys(mapping).find(h => mapping[h] === 'phone')
 
@@ -49,14 +48,19 @@ export default function ContactImportMapper({ parsed, mapping, onMappingChange, 
     const seen = new Set<string>()
     let valid = 0, dup = 0, invalid = 0
     for (const row of parsed.rows) {
-      const normalized = normalizePhone(row[phoneHeader] ?? '')
+      const normalized = normalizePhone(row[phoneHeader] ?? '', countryCode)
       if (!PHONE_FORMAT.test(normalized)) { invalid++; continue }
       if (seen.has(normalized) || existingPhones.has(normalized)) { dup++; continue }
       seen.add(normalized)
       valid++
     }
     return { validCount: valid, dupCount: dup, invalidCount: invalid }
-  }, [phoneHeader, parsed.rows, existingPhones, parsed.totalRows])
+  }, [phoneHeader, parsed.rows, existingPhones, parsed.totalRows, countryCode])
+
+  const phoneSamples = useMemo(() => {
+    if (!phoneHeader) return []
+    return parsed.rows.slice(0, 3).map(r => ({ from: r[phoneHeader] ?? '', to: normalizePhone(r[phoneHeader] ?? '', countryCode) })).filter(s => s.from)
+  }, [phoneHeader, parsed.rows, countryCode])
 
   return (
     <div className="space-y-5">
@@ -107,6 +111,25 @@ export default function ContactImportMapper({ parsed, mapping, onMappingChange, 
         <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl px-4 py-3">
           <AlertTriangle size={15} />
           Phone number column is required — please map it before continuing
+        </div>
+      )}
+
+      {/* country code */}
+      {hasPhone && (
+        <div className="bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-2xl p-4 sm:p-5">
+          <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Default country code</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
+            Added to numbers that don't have one (e.g. 9876543210). Numbers starting with + or 00 are left as they are.
+          </p>
+          <select className="input h-9 text-sm w-full sm:w-64" value={countryCode} onChange={e => onCountryCodeChange(e.target.value)}>
+            {COUNTRY_CODES.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}
+            <option value="">Don't add a country code</option>
+          </select>
+          {phoneSamples.length > 0 && (
+            <div className="mt-3 text-xs font-mono text-gray-600 dark:text-gray-400 space-y-0.5">
+              {phoneSamples.map((s, i) => <p key={i}>{s.from} → <span className="text-[#1a5c3a]">{s.to}</span></p>)}
+            </div>
+          )}
         </div>
       )}
 

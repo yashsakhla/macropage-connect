@@ -159,6 +159,22 @@ export interface ImportJob {
   completedAt?: string
 }
 
+export interface ImportRowError {
+  row: number
+  reason: string
+}
+
+/** Synchronous result returned by POST /contacts/import when no background job is used. */
+export interface ImportResult {
+  jobId?: string
+  totalRows?: number
+  imported?: number
+  updated?: number
+  skipped?: number
+  failed?: number
+  errors?: ImportRowError[]
+}
+
 export interface CreateContactPayload {
   name: string
   phone: string
@@ -748,6 +764,13 @@ export interface Webhook {
   createdAt: string
   stats: { totalDeliveries: number; successRate: number; lastDeliveredAt?: string }
   recentDeliveries: Array<{ id: string; event: string; statusCode: number; responseTime: number; createdAt: string }>
+}
+
+export interface WebhookTestResult {
+  success?: boolean
+  statusCode?: number
+  responseTime?: number
+  error?: string
 }
 
 export interface ActiveSession {

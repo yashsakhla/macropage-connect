@@ -10,6 +10,7 @@ import type {
   RawIntegrationPlatformDTO,
   RawWebhookDTO,
   Webhook,
+  WebhookTestResult,
 } from '@/types'
 
 function normalizeIntegrationPlatform(raw: RawIntegrationPlatformDTO): IntegrationPlatform {
@@ -163,6 +164,34 @@ export function useUpdateWebhook() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['webhooks'] }),
     onError: (err: AxiosError<ApiErrorResponse>) =>
       toast.error(err.response?.data?.message ?? 'Failed to update webhook'),
+  })
+}
+
+export function useTestWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post(`/settings/webhooks/${id}/test`).then((r) => r.data),
+    onSuccess: (body: { success?: boolean; message?: string; data?: WebhookTestResult }) => {
+      // The API call can succeed even when the customer's endpoint rejected
+      // the delivery, so check the delivery result too.
+      const result = body?.data
+      const status = result?.statusCode
+      const failed =
+        body?.success === false ||
+        result?.success === false ||
+        (status !== undefined && (status < 200 || status >= 300))
+      if (failed) {
+        const reason = result?.error ?? body?.message ?? 'Your endpoint did not accept the event'
+        toast.error(status ? `Test failed (${status}): ${reason}` : `Test failed: ${reason}`)
+      } else {
+        toast.success(status ? `Test delivered (${status})` : 'Test event sent')
+      }
+    },
+    onError: (err: AxiosError<ApiErrorResponse>) =>
+      toast.error(err.response?.data?.message ?? 'Failed to send test event'),
+    // The test shows up in delivery stats and recent deliveries.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['webhooks'] }),
   })
 }
 

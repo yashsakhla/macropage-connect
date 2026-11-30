@@ -3,9 +3,10 @@ import { X, UploadCloud, FileDown, Check, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn, downloadContactSampleTemplate } from '@/lib/utils'
 import { autoMapHeaders } from '@/lib/csvMapping'
+import { normalizePhone } from '@/lib/phone'
 import { useImportContacts } from '@/hooks/useContacts'
 import { useUploadDocument, UPLOAD_LIMITS } from '@/hooks/useUpload'
-import type { Contact } from '@/types'
+import type { Contact, ImportResult } from '@/types'
 import ContactImportMapper from './ContactImportMapper'
 import ContactImportProgress from './ContactImportProgress'
 
@@ -29,8 +30,20 @@ function parseCSV(text: string) {
   return { headers, rows, totalRows: rows.length }
 }
 
-function normalizePhone(raw: string): string {
-  return raw.trim().replace(/[^\d+]/g, '').replace(/^\+/, '')
+function csvCell(v: string): string {
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+}
+
+/** Rebuilds the CSV with the phone column normalized (country code added). */
+function buildNormalizedFile(p: ParsedFile, phoneHeader: string, countryCode: string): File {
+  const lines = [
+    p.headers.map(csvCell).join(','),
+    ...p.rows.map(r =>
+      p.headers.map(h => csvCell(h === phoneHeader ? normalizePhone(r[h] ?? '', countryCode) : r[h] ?? '')).join(',')
+    ),
+  ]
+  const base = p.name.replace(/\.[^.]+$/, '')
+  return new File([lines.join('\n')], `${base}.csv`, { type: 'text/csv' })
 }
 
 interface ContactImportProps {
@@ -46,6 +59,8 @@ export default function ContactImport({ onClose, existingContacts = [] }: Contac
   const [dupHandling, setDupHandling] = useState<'skip' | 'update'>('skip')
   const [isDragging, setIsDragging] = useState(false)
   const [jobId, setJobId] = useState<string | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [countryCode, setCountryCode] = useState('91')
   const fileRef = useRef<HTMLInputElement>(null)
   const uploadDocument = useUploadDocument()
   const importContacts = useImportContacts()
@@ -78,7 +93,9 @@ export default function ContactImport({ onClose, existingContacts = [] }: Contac
     if (!parsed || !hasPhoneMapped || isSubmitting) return
     // The import endpoint takes a hosted file URL, not the raw file — upload it
     // first via the shared upload API, then hand the resulting URL to /import.
-    uploadDocument.mutate(parsed.file, {
+    const phoneHeader = Object.keys(mapping).find(h => mapping[h] === 'phone')
+    const fileToUpload = phoneHeader ? buildNormalizedFile(parsed, phoneHeader, countryCode) : parsed.file
+    uploadDocument.mutate(fileToUpload, {
       onSuccess: ({ url }) => {
         if (!url) {
           toast.error('Upload failed — no file URL returned')
@@ -87,8 +104,9 @@ export default function ContactImport({ onClose, existingContacts = [] }: Contac
         importContacts.mutate(
           { fileUrl: url, columnMapping: mapping, duplicateHandling: dupHandling },
           {
-            onSuccess: (res: { jobId?: string } | undefined) => {
+            onSuccess: (res: ImportResult | undefined) => {
               setJobId(res?.jobId ?? null)
+              setResult(res ?? null)
               setStep(3)
             },
           }
@@ -201,12 +219,15 @@ export default function ContactImport({ onClose, existingContacts = [] }: Contac
               dupHandling={dupHandling}
               onDupHandlingChange={setDupHandling}
               existingPhones={existingPhones}
+              countryCode={countryCode}
+              onCountryCodeChange={setCountryCode}
             />
           )}
 
           {step === 3 && parsed && (
             <ContactImportProgress
               jobId={jobId}
+              result={result}
               totalRows={parsed.totalRows}
               onClose={onClose}
             />
