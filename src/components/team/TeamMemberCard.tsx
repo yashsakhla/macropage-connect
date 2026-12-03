@@ -25,6 +25,8 @@ const STATUS_CONFIG = {
   inactive: { bg: 'bg-gray-100 dark:bg-white/10',  text: 'text-gray-500 dark:text-gray-400',   label: 'Inactive'       },
 }
 
+type Layout = 'mobile' | 'desktop'
+
 interface TeamMemberCardProps {
   member: TeamMember
   isCurrentUser: boolean
@@ -79,8 +81,11 @@ function FloatingMenu({ anchorRef, onClose, align = 'right', className, children
 }
 
 export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCardProps) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false)
+  // The mobile and desktop layouts are both mounted (CSS hides one), so track
+  // which one opened a menu. If both rendered it, the hidden copy would treat a
+  // click in the visible one as an outside click and close it before it fired.
+  const [menuOpen, setMenuOpen] = useState<Layout | null>(null)
+  const [roleMenuOpen, setRoleMenuOpen] = useState<Layout | null>(null)
   const [pendingRole, setPendingRole] = useState<string | null>(null)
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
   const mobileActionsRef = useRef<HTMLButtonElement>(null)
@@ -92,9 +97,9 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
   const removeMember = useRemoveMember()
   const { canChangeTeamRole, canRemoveTeamMember } = usePermissions()
 
-  const closeMenus = () => { setMenuOpen(false); setRoleMenuOpen(false) }
-  const closeActions = () => setMenuOpen(false)
-  const closeRole = () => setRoleMenuOpen(false)
+  const closeMenus = () => { setMenuOpen(null); setRoleMenuOpen(null) }
+  const closeActions = () => setMenuOpen(null)
+  const closeRole = () => setRoleMenuOpen(null)
 
   const role = ROLE_CONFIG[member.role]
   const status = STATUS_CONFIG[member.status]
@@ -102,7 +107,7 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
 
   const handleChangeRole = (newRole: string) => {
     setPendingRole(newRole)
-    setRoleMenuOpen(false)
+    setRoleMenuOpen(null)
   }
 
   const confirmChangeRole = () => {
@@ -147,13 +152,13 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
 
           {!isCurrentUser ? (
             <div className="relative shrink-0">
-              <button ref={mobileActionsRef} className="btn-ghost w-8 h-8 !px-0" onClick={() => setMenuOpen(v => !v)}>
+              <button ref={mobileActionsRef} className="btn-ghost w-8 h-8 !px-0" onClick={() => setMenuOpen(v => v === 'mobile' ? null : 'mobile')}>
                 <MoreVertical size={14} />
               </button>
-              {menuOpen && (
+              {menuOpen === 'mobile' && (
                 <FloatingMenu anchorRef={mobileActionsRef} onClose={closeActions} className="z-50 bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-xl shadow-lg py-1 w-44 text-sm">
                   {canChangeTeamRole && (
-                    <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5" onClick={() => { closeActions(); setRoleMenuOpen(true) }}>Change role</button>
+                    <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5" onClick={() => { closeActions(); setRoleMenuOpen('mobile') }}>Change role</button>
                   )}
                   {canRemoveTeamMember && (
                     <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5 text-red-500 dark:text-red-400" onClick={handleRemove}>Remove member</button>
@@ -176,12 +181,12 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
           <div className="relative">
             <button
               ref={mobileRoleRef}
-              onClick={() => canChangeTeamRole && !isCurrentUser ? setRoleMenuOpen(v => !v) : undefined}
+              onClick={() => canChangeTeamRole && !isCurrentUser ? setRoleMenuOpen(v => v === 'mobile' ? null : 'mobile') : undefined}
               className={cn('flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium', role.bg, role.text, canChangeTeamRole && !isCurrentUser && 'cursor-pointer hover:opacity-80 transition-opacity')}
             >
               <RoleIcon size={11} /> {role.label}
             </button>
-            {roleMenuOpen && canChangeTeamRole && (
+            {roleMenuOpen === 'mobile' && canChangeTeamRole && (
               <FloatingMenu anchorRef={mobileRoleRef} align="left" onClose={closeRole} className="z-50 bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-2xl shadow-[0_20px_40px_-8px_rgba(0,0,0,0.2),0_8px_16px_-6px_rgba(0,0,0,0.1)] py-2 w-60 text-sm overflow-hidden">
                 <p className="px-3 pb-1.5 text-2xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Change role to</p>
                 {(['admin', 'manager', 'agent'] as UserRole[]).map(r => {
@@ -260,12 +265,12 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
       <div className="relative">
         <button
           ref={desktopRoleRef}
-          onClick={() => canChangeTeamRole && !isCurrentUser ? setRoleMenuOpen(v => !v) : undefined}
+          onClick={() => canChangeTeamRole && !isCurrentUser ? setRoleMenuOpen(v => v === 'desktop' ? null : 'desktop') : undefined}
           className={cn('flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium', role.bg, role.text, canChangeTeamRole && !isCurrentUser && 'cursor-pointer hover:opacity-80 transition-opacity')}
         >
           <RoleIcon size={11} /> {role.label}
         </button>
-        {roleMenuOpen && canChangeTeamRole && (
+        {roleMenuOpen === 'desktop' && canChangeTeamRole && (
           <FloatingMenu anchorRef={desktopRoleRef} align="left" onClose={closeRole} className="z-50 bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-xl shadow-lg py-1 w-32 text-sm">
             {(['admin', 'manager', 'agent'] as UserRole[]).map(r => (
               <button key={r} className={cn('w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5 capitalize', member.role === r && 'text-[#1a5c3a] font-medium')} onClick={() => handleChangeRole(r)}>
@@ -310,13 +315,13 @@ export default function TeamMemberCard({ member, isCurrentUser }: TeamMemberCard
       <div className="flex justify-end">
         {!isCurrentUser && (
           <div className="relative">
-            <button ref={desktopActionsRef} className="btn-ghost w-8 h-8 p-0" onClick={() => setMenuOpen(v => !v)}>
+            <button ref={desktopActionsRef} className="btn-ghost w-8 h-8 p-0" onClick={() => setMenuOpen(v => v === 'desktop' ? null : 'desktop')}>
               <MoreVertical size={14} />
             </button>
-            {menuOpen && (
+            {menuOpen === 'desktop' && (
               <FloatingMenu anchorRef={desktopActionsRef} onClose={closeActions} className="z-50 bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-xl shadow-lg py-1 w-44 text-sm">
                 {canChangeTeamRole && (
-                  <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5" onClick={() => { closeActions(); setRoleMenuOpen(true) }}>Change role</button>
+                  <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5" onClick={() => { closeActions(); setRoleMenuOpen('desktop') }}>Change role</button>
                 )}
                 {canRemoveTeamMember && (
                   <button className="w-full px-3 py-2 text-left hover:bg-[#f7f8f6] dark:hover:bg-white/5 text-red-500 dark:text-red-400" onClick={handleRemove}>Remove member</button>
