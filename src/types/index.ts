@@ -391,6 +391,7 @@ export interface Template {
   buttons?: TemplateButton[]
   variables: string[]
   sampleVariables?: Record<string, string>
+  variableTypes?: Record<string, string>
   rejectionReason?: string
   namespace?: string
   usedInCampaigns: number
