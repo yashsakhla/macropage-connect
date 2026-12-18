@@ -1,13 +1,16 @@
 import { CheckCircle, Download, Loader2 } from 'lucide-react'
 import { useImportProgress } from '@/hooks/useContacts'
+import type { ImportResult } from '@/types'
+import ContactImportResult from './ContactImportResult'
 
 interface Props {
   jobId: string | null
+  result?: ImportResult | null
   totalRows: number
   onClose: () => void
 }
 
-export default function ContactImportProgress({ jobId, totalRows, onClose }: Props) {
+export default function ContactImportProgress({ jobId, result, totalRows, onClose }: Props) {
   const { data: progress } = useImportProgress(jobId)
 
   const processed = progress?.processed ?? 0
@@ -25,6 +28,10 @@ export default function ContactImportProgress({ jobId, totalRows, onClose }: Pro
   const r = 52
   const circ = 2 * Math.PI * r
   const dash = (pct / 100) * circ
+
+  if (!jobId && result) {
+    return <ContactImportResult result={result} onClose={onClose} />
+  }
 
   if (!jobId) {
     return (

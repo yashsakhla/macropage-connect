@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { Template, ApiErrorResponse } from '@/types'
 import { useApprovedTemplates } from '@/hooks/useCampaigns'
 import TemplatePreview from '@/components/templates/TemplatePreview'
+import { VARIABLE_SOURCE_OPTIONS, parseSource, buildSource, previewValue, defaultMapping } from '@/lib/variableMapping'
 
 const CATEGORY_TABS = ['All', 'Marketing', 'Utility', 'Authentication'] as const
 
@@ -17,12 +18,6 @@ interface WizardStep1Props {
   variableMapping: Record<string, string>
   onVariableMappingChange: (mapping: Record<string, string>) => void
 }
-
-const VARIABLE_SOURCE_OPTIONS = [
-  { value: 'contactName', label: 'Contact name' },
-  { value: 'contactPhone', label: 'Contact phone' },
-  { value: 'fixed', label: 'Fixed text' },
-]
 
 export default function WizardStep1Template({
   campaignName, onCampaignNameChange,
@@ -40,7 +35,6 @@ export default function WizardStep1Template({
   } = useApprovedTemplates()
   const [search, setSearch] = useState('')
   const [categoryTab, setCategoryTab] = useState<typeof CATEGORY_TABS[number]>('All')
-  const [fixedValues, setFixedValues] = useState<Record<string, string>>({})
 
   const filtered = (templates ?? []).filter(t => {
     if (categoryTab !== 'All' && t.category.toLowerCase() !== categoryTab.toLowerCase()) return false
@@ -48,26 +42,26 @@ export default function WizardStep1Template({
     return true
   })
 
-  const detectedVars = selectedTemplate
-    ? Array.from(new Set(((selectedTemplate.body ?? '') + (selectedTemplate.header?.text ?? '') + (selectedTemplate.footer ?? '')).match(/{{[^}]+}}/g) ?? []))
-    : []
+  const getVars = (t: Template) =>
+    Array.from(new Set(((t.body ?? '') + (t.header?.text ?? '') + (t.footer ?? '')).match(/{{[^}]+}}/g) ?? []))
 
-  const updateMapping = (variable: string, source: string) => {
-    onVariableMappingChange({ ...variableMapping, [variable]: source })
+  const detectedVars = selectedTemplate ? getVars(selectedTemplate) : []
+
+  // A different template starts from its own variable types, not the old mapping.
+  const selectTemplate = (template: Template | null) => {
+    onTemplateSelect(template)
+    onVariableMappingChange(
+      template ? defaultMapping(getVars(template), template.variableTypes, template.sampleVariables) : {},
+    )
   }
 
-  const updateFixed = (variable: string, value: string) => {
-    setFixedValues(prev => ({ ...prev, [variable]: value }))
-    onVariableMappingChange({ ...variableMapping, [variable]: `fixed:${value}` })
+  const updateMapping = (variable: string, value: string) => {
+    onVariableMappingChange({ ...variableMapping, [variable]: value })
   }
 
   const previewVars: Record<string, string> = {}
   detectedVars.forEach(v => {
-    const source = variableMapping[v] ?? ''
-    if (source === 'contactName') previewVars[v] = 'Rohit Sharma'
-    else if (source === 'contactPhone') previewVars[v] = '+91 98765 43210'
-    else if (source.startsWith('fixed:')) previewVars[v] = source.slice(6)
-    else previewVars[v] = source
+    previewVars[v] = previewValue(variableMapping[v] ?? '')
   })
 
   return (
@@ -177,7 +171,7 @@ export default function WizardStep1Template({
               return (
                 <div
                   key={template.id}
-                  onClick={() => onTemplateSelect(isSelected ? null : template)}
+                  onClick={() => selectTemplate(isSelected ? null : template)}
                   className={cn(
                     'border-2 rounded-2xl p-4 cursor-pointer transition-all',
                     isSelected
@@ -238,8 +232,7 @@ export default function WizardStep1Template({
 
           <div className="space-y-3 mt-4">
             {detectedVars.map(variable => {
-              const currentSource = variableMapping[variable] ?? ''
-              const isFixed = currentSource.startsWith('fixed:')
+              const { source, detail } = parseSource(variableMapping[variable] ?? '')
               return (
                 <div key={variable} className="flex items-center gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
                   <span className="bg-[#e8f5ee] dark:bg-emerald-950/30 text-[#1a5c3a] text-sm font-mono rounded-lg px-3 py-2 min-w-16 text-center shrink-0">
@@ -248,26 +241,20 @@ export default function WizardStep1Template({
                   <span className="text-gray-400 dark:text-gray-500 hidden sm:inline">→</span>
                   <select
                     className="input flex-1 h-9 min-w-[140px]"
-                    value={isFixed ? 'fixed' : currentSource}
-                    onChange={e => {
-                      if (e.target.value === 'fixed') {
-                        updateFixed(variable, fixedValues[variable] ?? '')
-                      } else {
-                        updateMapping(variable, e.target.value)
-                      }
-                    }}
+                    value={source}
+                    onChange={e => updateMapping(variable, buildSource(e.target.value))}
                   >
                     <option value="">Select source...</option>
                     {VARIABLE_SOURCE_OPTIONS.map(o => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </select>
-                  {(isFixed || currentSource === 'fixed') && (
+                  {(source === 'fixed' || source === 'customField') && (
                     <input
                       className="input flex-1 h-9"
-                      placeholder="Fixed value..."
-                      value={fixedValues[variable] ?? ''}
-                      onChange={e => updateFixed(variable, e.target.value)}
+                      placeholder={source === 'fixed' ? 'Fixed value...' : 'Field name (e.g. order_id)'}
+                      value={detail}
+                      onChange={e => updateMapping(variable, buildSource(source, e.target.value))}
                     />
                   )}
                 </div>

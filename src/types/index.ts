@@ -159,6 +159,22 @@ export interface ImportJob {
   completedAt?: string
 }
 
+export interface ImportRowError {
+  row: number
+  reason: string
+}
+
+/** Synchronous result returned by POST /contacts/import when no background job is used. */
+export interface ImportResult {
+  jobId?: string
+  totalRows?: number
+  imported?: number
+  updated?: number
+  skipped?: number
+  failed?: number
+  errors?: ImportRowError[]
+}
+
 export interface CreateContactPayload {
   name: string
   phone: string
@@ -365,13 +381,17 @@ export interface Template {
   header?: {
     type: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'
     text?: string
+    /** Our own uploaded media — the only URL that is safe to send. */
     mediaUrl?: string
+    /** Meta's hosted sample (scontent link) — display-only, never send it. */
+    sampleUrl?: string
   }
   body: string
   footer?: string
   buttons?: TemplateButton[]
   variables: string[]
   sampleVariables?: Record<string, string>
+  variableTypes?: Record<string, string>
   rejectionReason?: string
   namespace?: string
   usedInCampaigns: number
@@ -745,6 +765,13 @@ export interface Webhook {
   createdAt: string
   stats: { totalDeliveries: number; successRate: number; lastDeliveredAt?: string }
   recentDeliveries: Array<{ id: string; event: string; statusCode: number; responseTime: number; createdAt: string }>
+}
+
+export interface WebhookTestResult {
+  success?: boolean
+  statusCode?: number
+  responseTime?: number
+  error?: string
 }
 
 export interface ActiveSession {
@@ -1141,7 +1168,7 @@ export interface RawFlowDTO {
 export interface RawTemplateDTO {
   id?: string
   _id?: string | { $oid: string }
-  header?: { type?: string; format?: string; text?: string; mediaUrl?: string }
+  header?: { type?: string; format?: string; text?: string; mediaUrl?: string; example?: { header_handle?: string[] } }
   buttons?: TemplateButton[] | { buttons?: TemplateButton[] }
   [key: string]: unknown
 }

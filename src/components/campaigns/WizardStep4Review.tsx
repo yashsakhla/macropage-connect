@@ -4,6 +4,7 @@ import type { AudienceType } from './WizardStep2Audience'
 import type { SendSpeed } from './WizardStep3Schedule'
 import TemplatePreview from '@/components/templates/TemplatePreview'
 import { format } from 'date-fns'
+import { isMapped, previewValue, sourceLabel } from '@/lib/variableMapping'
 import { formatINR, calculateEstimatedCost } from '@/lib/utils'
 
 interface WizardStep4Props {
@@ -60,7 +61,7 @@ export default function WizardStep4Review({
           .match(/{{[^}]+}}/g) ?? [],
       ))
     : []
-  const hasMapping = templateVars.every(v => !!variableMapping[v])
+  const hasMapping = templateVars.every(v => isMapped(variableMapping[v]))
   const hasSchedule = sendImmediately || (!!scheduledDate && !!scheduledTime)
 
   const cost = selectedTemplate
@@ -69,10 +70,7 @@ export default function WizardStep4Review({
 
   const previewVars: Record<string, string> = {}
   Object.entries(variableMapping).forEach(([k, v]) => {
-    if (v === 'contactName') previewVars[k] = 'Rohit Sharma'
-    else if (v === 'contactPhone') previewVars[k] = '+91 98765 43210'
-    else if (v.startsWith('fixed:')) previewVars[k] = v.slice(6)
-    else previewVars[k] = v
+    previewVars[k] = previewValue(v)
   })
 
   let scheduleText = 'Immediately after launch'
@@ -135,7 +133,7 @@ export default function WizardStep4Review({
                     <p key={k} className="text-xs text-gray-600 dark:text-gray-400">
                       <span className="font-mono bg-[#e8f5ee] dark:bg-emerald-950/30 text-[#1a5c3a] rounded px-1">{k}</span>
                       {' → '}
-                      {v.startsWith('fixed:') ? `"${v.slice(6)}"` : v}
+                      {sourceLabel(v)}
                     </p>
                   ))}
                 </div>

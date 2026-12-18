@@ -5,6 +5,7 @@ import { AxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { invertMapping } from '@/lib/csvMapping'
+import { defaultMapping } from '@/lib/variableMapping'
 import { uploadDocument } from '@/hooks/useUpload'
 import { usePermissions } from '@/lib/permissionsConstants'
 import type { Campaign, CampaignCsvStats, Contact, Template, ApiErrorResponse, DashboardHealthData } from '@/types'
@@ -70,7 +71,13 @@ export default function CampaignWizard({ onClose, onSuccess, initialTemplate, in
   // Step 1
   const [campaignName, setCampaignName] = useState(editCampaign?.name ?? '')
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(initialTemplate ?? null)
-  const [variableMapping, setVariableMapping] = useState<Record<string, string>>(editCampaign?.variableMapping ?? {})
+  const [variableMapping, setVariableMapping] = useState<Record<string, string>>(() => {
+    if (editCampaign?.variableMapping) return editCampaign.variableMapping
+    if (!initialTemplate) return {}
+    const { body, header, footer, variableTypes, sampleVariables } = initialTemplate
+    const vars = `${body}${header?.text ?? ''}${footer ?? ''}`.match(/{{[^}]+}}/g) ?? []
+    return defaultMapping(vars, variableTypes, sampleVariables)
+  })
 
   // Draft campaigns only carry a templateId, not the full Template object needed
   // for the picker/preview — look it up once the approved-templates list loads.
@@ -375,6 +382,7 @@ export default function CampaignWizard({ onClose, onSuccess, initialTemplate, in
                 csvMapping={csvMapping}
                 onCsvMappingChange={setCsvMapping}
                 selectedTemplate={selectedTemplate}
+                variableMapping={variableMapping}
                 selectedContacts={selectedContacts}
                 onRemoveSelectedContact={(id) => setSelectedContacts(cs => cs.filter(c => c.id !== id))}
               />

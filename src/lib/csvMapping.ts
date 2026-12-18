@@ -37,6 +37,25 @@ export function autoMapHeaders(headers: string[], allowed: readonly string[] = C
   return result
 }
 
+/**
+ * Map still-unmapped columns to the custom fields the template variables ask for,
+ * when the header matches the field name (ignoring case, spaces and underscores).
+ */
+export function mapCustomFields(
+  mapping: Record<string, string>,
+  headers: string[],
+  variableMapping: Record<string, string>,
+): Record<string, string> {
+  const result = { ...mapping }
+  Object.values(variableMapping).forEach(value => {
+    if (!value.startsWith('customField:')) return
+    const name = normalizeHeader(value.slice('customField:'.length))
+    const header = name ? headers.find(h => !result[h] && normalizeHeader(h) === name) : undefined
+    if (header && !Object.values(result).includes(value)) result[header] = value
+  })
+  return result
+}
+
 /** Assign `field` to `header`, un-mapping whichever other column previously held it. */
 export function setHeaderField(mapping: Record<string, string>, header: string, field: string): Record<string, string> {
   const next: Record<string, string> = {}

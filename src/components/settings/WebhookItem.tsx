@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { MoreVertical, ChevronDown, ChevronUp } from 'lucide-react'
+import { MoreVertical, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import WebhookEditModal from '@/components/settings/WebhookEditModal'
+import { useTestWebhook } from '@/hooks/useSettings'
 import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import type { Webhook } from '@/types'
@@ -13,6 +15,8 @@ interface Props {
 export default function WebhookItem({ webhook, onDelete, onToggle }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const testWebhook = useTestWebhook()
 
   return (
     <div className="bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-2xl p-5">
@@ -35,8 +39,8 @@ export default function WebhookItem({ webhook, onDelete, onToggle }: Props) {
             </button>
             {menuOpen && (
               <div className="absolute right-0 top-8 bg-white dark:bg-[#0b1220] border border-[#e8ebe8] dark:border-white/10 rounded-xl shadow-lg z-20 py-1 min-w-28">
-                <button onClick={() => setMenuOpen(false)} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f7f8f6] dark:hover:bg-white/5">Edit</button>
-                <button onClick={() => setMenuOpen(false)} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f7f8f6] dark:hover:bg-white/5">Send test</button>
+                <button onClick={() => { setEditing(true); setMenuOpen(false) }} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f7f8f6] dark:hover:bg-white/5">Edit</button>
+                <button disabled={testWebhook.isPending} onClick={() => { testWebhook.mutate(webhook.id); setMenuOpen(false) }} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-[#f7f8f6] dark:hover:bg-white/5 disabled:opacity-50">Send test</button>
                 <button onClick={() => { onDelete(webhook.id); setMenuOpen(false) }} className="w-full text-left px-3 py-1.5 text-xs text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30">Delete</button>
               </div>
             )}
@@ -45,6 +49,9 @@ export default function WebhookItem({ webhook, onDelete, onToggle }: Props) {
       </div>
 
       <div className="flex gap-4 mt-2">
+        {testWebhook.isPending && (
+          <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><Loader2 size={11} className="animate-spin" /> Sending test…</span>
+        )}
         <span className="text-xs text-gray-400 dark:text-gray-500">{webhook.stats.totalDeliveries.toLocaleString()} deliveries</span>
         <span className="text-xs text-gray-400 dark:text-gray-500">{webhook.stats.successRate}% success</span>
         {webhook.stats.lastDeliveredAt && (
@@ -76,6 +83,8 @@ export default function WebhookItem({ webhook, onDelete, onToggle }: Props) {
           ))}
         </div>
       )}
+
+      {editing && <WebhookEditModal webhook={webhook} onClose={() => setEditing(false)} />}
     </div>
   )
 }

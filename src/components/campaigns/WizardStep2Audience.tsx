@@ -1,8 +1,8 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Users, Tag, UploadCloud, FileText, AlertTriangle, ShieldCheck, CheckCircle, X, AlertCircle, RefreshCw, UserCheck } from 'lucide-react'
 import { cn, formatINR, calculateEstimatedCost, getInitials } from '@/lib/utils'
 import { useCampaignTags, useContactsCount } from '@/hooks/useCampaigns'
-import { autoMapHeaders, setHeaderField } from '@/lib/csvMapping'
+import { autoMapHeaders, mapCustomFields, setHeaderField } from '@/lib/csvMapping'
 import toast from 'react-hot-toast'
 import type { Contact, Template } from '@/types'
 
@@ -20,6 +20,7 @@ interface WizardStep2Props {
   csvMapping: Record<string, string>
   onCsvMappingChange: (mapping: Record<string, string>) => void
   selectedTemplate?: Template | null
+  variableMapping: Record<string, string>
   selectedContacts?: Contact[]
   onRemoveSelectedContact?: (id: string) => void
 }
@@ -54,6 +55,7 @@ export default function WizardStep2Audience({
   csvFile, onCsvFileChange,
   csvMapping, onCsvMappingChange,
   selectedTemplate,
+  variableMapping,
   selectedContacts = [],
   onRemoveSelectedContact,
 }: WizardStep2Props) {
@@ -79,12 +81,8 @@ export default function WizardStep2Audience({
     isFetching: audienceFetching,
   } = useContactsCount(audienceType === 'tag' ? { tags: selectedTags } : {})
 
-  const handleFile = (file: File) => {
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      toast.error('Please choose a .csv file')
-      return
-    }
-    onCsvFileChange(file)
+  // `mapping` is what the user already chose; omit it for a newly picked file.
+  const readCsv = (file: File, mapping?: Record<string, string>) => {
     const reader = new FileReader()
     reader.onload = (e) => {
       const text = e.target?.result as string
@@ -93,9 +91,24 @@ export default function WizardStep2Audience({
       setCsvHeaders(headers)
       setCsvPreviewRows(rows)
       setCsvRowCount(totalRows)
-      onCsvMappingChange(autoMapHeaders(headers))
+      onCsvMappingChange(mapCustomFields(mapping ?? autoMapHeaders(headers), headers, variableMapping))
     }
     reader.readAsText(file)
+  }
+
+  // Coming back to this step remounts it, so read the chosen file again.
+  useEffect(() => {
+    if (csvFile) readCsv(csvFile, csvMapping)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleFile = (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      toast.error('Please choose a .csv file')
+      return
+    }
+    onCsvFileChange(file)
+    readCsv(file)
   }
 
   const toggleTag = (tag: string) => {
@@ -320,6 +333,7 @@ export default function WizardStep2Audience({
                       </div>
                       {csvHeaders.map(header => {
                         const mapped = csvMapping[header] ?? ''
+                        const customValue = mapped.startsWith('customField:') ? mapped : `customField:${header}`
                         return (
                           <div key={header} className="grid grid-cols-3 gap-3 items-center">
                             <span className="bg-[#f7f8f6] dark:bg-[#0f1724] rounded px-2 py-1 text-xs font-mono text-gray-700 dark:text-gray-300 truncate">{header}</span>
@@ -330,6 +344,7 @@ export default function WizardStep2Audience({
                                 onChange={e => onCsvMappingChange(setHeaderField(csvMapping, header, e.target.value))}
                               >
                                 {FIELD_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                <option value={customValue}>Custom field: {customValue.slice('customField:'.length)}</option>
                               </select>
                               {mapped === '' && <span className="text-[10px] text-gray-400 dark:text-gray-500 flex-shrink-0">ignored</span>}
                             </div>
@@ -346,18 +361,18 @@ export default function WizardStep2Audience({
                     </div>
                   )}
                   {csvPreviewRows.length > 0 && (
-                    <div className="mt-4 border border-[#e8ebe8] dark:border-white/10 rounded-xl overflow-hidden">
+                    <div className="mt-4 border border-[#e8ebe8] dark:border-white/10 rounded-xl overflow-x-auto">
                       <table className="data-table w-full text-xs">
                         <thead>
-                          <tr>{csvHeaders.slice(0, 3).map(h => <th key={h} className="text-left">{h}</th>)}</tr>
+                          <tr>{csvHeaders.map(h => <th key={h} className="text-left whitespace-nowrap">{h}</th>)}</tr>
                         </thead>
                         <tbody>
                           {csvPreviewRows.map((row, i) => (
-                            <tr key={i}>{csvHeaders.slice(0, 3).map(h => <td key={h}>{row[h] ?? '—'}</td>)}</tr>
+                            <tr key={i}>{csvHeaders.map(h => <td key={h} className="whitespace-nowrap">{row[h] ?? '—'}</td>)}</tr>
                           ))}
                         </tbody>
                       </table>
-                      <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center p-2">and {Math.max(0, csvRowCount - 5)} more rows...</p>
+                      <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center p-2">Showing {csvPreviewRows.length} of {csvRowCount.toLocaleString('en-IN')} rows</p>
                     </div>
                   )}
                 </div>
